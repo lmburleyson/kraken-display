@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kraken Custom Display</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:#0b0d10;color:#e8eef5;font-family:"Segoe UI",system-ui,sans-serif}
+  body.kraken{overflow:hidden;background:#000}
+
+  /* ---------- the display itself ---------- */
+  .stage{position:relative;overflow:hidden;--u:1px;font-size:calc(var(--u)*4)}
+  .stage.circle{border-radius:50%}
+  .page{position:absolute;display:flex;flex-wrap:wrap;align-content:center;justify-content:center}
+  .page.fade{animation:fade .5s ease}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .cell{display:flex;align-items:center;justify-content:center}
+  .cell svg{width:100%;height:100%}
+  .gv{font-size:23px;font-weight:700;fill:#fff;text-anchor:middle}
+  .gu{font-size:8px;fill:#9aa7b5;text-anchor:middle}
+  .gl{font-size:8.5px;font-weight:600;letter-spacing:.8px;fill:#c3cdd8;text-anchor:middle}
+  .list{flex-direction:column;flex-wrap:nowrap;justify-content:space-evenly}
+  .row{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:0 calc(var(--u)*2)}
+  .rl{font-size:calc(var(--u)*4.2);font-weight:600;letter-spacing:.08em;color:#c3cdd8}
+  .rv{font-size:calc(var(--u)*7);font-weight:700;color:#fff}
+  .rv small{font-size:calc(var(--u)*3.6);font-weight:500;color:#9aa7b5;margin-left:.2em}
+  .bar{grid-column:1/3;height:calc(var(--u)*1.8);background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;margin-top:calc(var(--u)*.8)}
+  .bar i{display:block;height:100%;border-radius:99px;transition:width .8s}
+  .dots{position:absolute;left:0;right:0;display:flex;justify-content:center;gap:calc(var(--u)*1.6)}
+  .dots b{width:calc(var(--u)*1.8);height:calc(var(--u)*1.8);border-radius:50%;background:rgba(255,255,255,.22)}
+  .dots b.on{background:var(--accent)}
+  .wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#9aa7b5;font-size:calc(var(--u)*5)}
+
+  /* ---------- the settings screen ---------- */
+  #cfg{max-width:560px;margin:0 auto;padding:14px 14px 40px}
+  #cfg h1{font-size:18px;margin-bottom:4px}
+  #cfg p.lead{color:#9aa7b5;font-size:13px;margin-bottom:12px;line-height:1.4}
+  #previewWrap{display:flex;justify-content:center;margin:10px 0 16px}
+  .opt{padding:10px 0;border-top:1px solid #1d232b}
+  .opt label.t{display:block;font-weight:600;font-size:14px;margin-bottom:2px}
+  .opt .d{color:#8794a3;font-size:12.5px;line-height:1.35;margin-bottom:6px}
+  .opt select,.opt input[type=number]{background:#151a20;color:#e8eef5;border:1px solid #2a323c;border-radius:6px;padding:6px 8px;font-size:14px}
+  .opt input[type=number]{width:80px}
+  .opt input[type=color]{width:46px;height:30px;border:1px solid #2a323c;border-radius:6px;background:#151a20}
+  .mrow{display:flex;align-items:center;gap:8px;padding:6px 0}
+  .mrow .n{flex:1}
+  .mrow .n b{font-size:14px;font-weight:600}
+  .mrow .n span{display:block;color:#8794a3;font-size:12px}
+  .mrow button{background:#151a20;color:#e8eef5;border:1px solid #2a323c;border-radius:6px;width:30px;height:28px;cursor:pointer}
+  .inl{display:flex;gap:14px;flex-wrap:wrap}
+  .inl>div{flex:1;min-width:150px}
+  button.reset{background:#151a20;color:#e8eef5;border:1px solid #2a323c;border-radius:6px;padding:7px 12px;cursor:pointer;margin-top:10px}
+  .badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:#17301f;color:#7be59a;margin-left:6px}
+  .badge.demo{background:#33290f;color:#ffcf6b}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+(function(){
+"use strict";
+const KEY="krakenCustomDisplay.v1";
+const params=new URLSearchParams(location.search);
+const isKraken=params.get("kraken")==="1";
+const forceDemo=params.get("demo")==="1";
+if(isKraken) document.body.classList.add("kraken");
+
+/* ---------- settings ---------- */
+const DEF={
+  metrics:["cpuTemp","gpuTemp","liquid","cpuLoad","gpuLoad","ramPct"],
+  layout:"gauges", perPage:4, rotate:6, unit:"C",
+  accent:"#3ddcff", bg:"#000000",
+  hotCpu:85, hotGpu:83, hotLiquid:45
+};
+function loadSettings(){
+  try{ return Object.assign({},DEF,JSON.parse(localStorage.getItem(KEY)||"{}")); }
+  catch(e){ return Object.assign({},DEF); }
+}
+function saveSettings(s){ try{ localStorage.setItem(KEY,JSON.stringify(s)); }catch(e){} }
+
+/* ---------- metric definitions ---------- */
+const cpu=d=>(d&&d.cpus&&d.cpus[0])||{};
+const gpu=d=>(d&&d.gpus&&d.gpus[0])||{};
+const M={
+  liquid:  {label:"LIQUID",   name:"Liquid temperature",   desc:"Coolant temperature inside the Kraken. Best single number for how well the cooler is doing.", kind:"temp",hot:"hotLiquid",lo:20,hi:60, val:d=>d.kraken&&d.kraken.liquidTemperature},
+  cpuTemp: {label:"CPU TEMP", name:"CPU temperature",      desc:"CPU package temperature.", kind:"temp",hot:"hotCpu",lo:20,hi:100,val:d=>cpu(d).temperature},
+  cpuLoad: {label:"CPU LOAD", name:"CPU usage",            desc:"How busy the CPU is, 0 to 100%.", kind:"pct",lo:0,hi:100,val:d=>cpu(d).load==null?undefined:cpu(d).load*100},
+  cpuClock:{label:"CPU CLOCK",name:"CPU speed",            desc:"Current CPU clock speed in GHz.", kind:"ghz",lo:0,hi:d=>cpu(d).maxFrequency||6000,val:d=>cpu(d).frequency},
+  cpuPower:{label:"CPU POWER",name:"CPU power draw",       desc:"Watts the CPU is pulling.", kind:"w",lo:0,hi:d=>cpu(d).tdp?cpu(d).tdp*2:250,val:d=>cpu(d).power},
+  gpuTemp: {label:"GPU TEMP", name:"GPU temperature",      desc:"Graphics card temperature.", kind:"temp",hot:"hotGpu",lo:20,hi:100,val:d=>gpu(d).temperature},
+  gpuLoad: {label:"GPU LOAD", name:"GPU usage",            desc:"How busy the graphics card is, 0 to 100%.", kind:"pct",lo:0,hi:100,val:d=>gpu(d).load==null?undefined:gpu(d).load*100},
+  gpuClock:{label:"GPU CLOCK",name:"GPU speed",            desc:"Current graphics card clock speed in GHz.", kind:"ghz",lo:0,hi:d=>gpu(d).maxFrequency||3000,val:d=>gpu(d).frequency},
+  gpuPower:{label:"GPU POWER",name:"GPU power draw",       desc:"Watts the graphics card is pulling.", kind:"w",lo:0,hi:450,val:d=>gpu(d).power},
+  gpuFan:  {label:"GPU FAN",  name:"GPU fan speed",        desc:"Graphics card fan speed in RPM.", kind:"rpm",lo:0,hi:d=>gpu(d).maxFanSpeed||3500,val:d=>gpu(d).fanSpeed},
+  ramPct:  {label:"RAM",      name:"Memory used (%)",      desc:"Percent of system memory in use.", kind:"pct",lo:0,hi:100,val:d=>d&&d.ram&&d.ram.totalSize?d.ram.inUse/d.ram.totalSize*100:undefined},
+  ramGB:   {label:"RAM USED", name:"Memory used (GB)",     desc:"Gigabytes of system memory in use.", kind:"gb",lo:0,hi:d=>d&&d.ram&&d.ram.totalSize||32768,val:d=>d&&d.ram&&d.ram.inUse}
+};
+const ORDER=Object.keys(M);
+
+function fmt(m,v,s){
+  if(v==null||isNaN(v)) return ["--",""];
+  switch(m.kind){
+    case "temp": return s.unit==="F"?[Math.round(v*9/5+32),"°F"]:[Math.round(v),"°C"];
+    case "pct":  return [Math.round(v),"%"];
+    case "w":    return [Math.round(v),"W"];
+    case "ghz":  return [(v/1000).toFixed(1),"GHz"];
+    case "rpm":  return [Math.round(v),"RPM"];
+    case "gb":   return [(v/1024).toFixed(1),"GB"];
+  }
+  return [v,""];
+}
+function colorFor(m,v,s){
+  if(m.kind!=="temp"||v==null) return s.accent;
+  const hot=+s[m.hot]||80;
+  return v>=hot?"#ff4d4d":(v>=hot*0.88?"#ffb02e":s.accent);
+}
+function prog(m,v,d){
+  if(v==null||isNaN(v)) return 0;
+  const hi=typeof m.hi==="function"?m.hi(d):m.hi;
+  return Math.max(0,Math.min(1,(v-m.lo)/(hi-m.lo)));
+}
+
+/* ---------- drawing ---------- */
+function gaugeSVG(label,num,unit,col,p){
+  const C=2*Math.PI*40,L=C*.75;
+  const arc=p>0?`<circle cx="50" cy="50" r="40" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(L*p).toFixed(1)} ${C.toFixed(1)}" transform="rotate(135 50 50)" style="transition:stroke-dasharray .8s"/>`:"";
+  return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${L.toFixed(1)} ${C.toFixed(1)}" transform="rotate(135 50 50)"/>${arc}<text class="gv" x="50" y="53">${num}</text><text class="gu" x="50" y="65">${unit}</text><text class="gl" x="50" y="93">${label}</text></svg>`;
+}
+let lastKey="";
+function render(host,w,h,shape,s,data){
+  const circle=shape==="circle";
+  const u=Math.min(w,h)/100;
+  host.className="stage"+(circle?" circle":"");
+  host.style.cssText=`width:${w}px;height:${h}px;--u:${u}px;--accent:${s.accent};background:${s.bg}`;
+  if(!data){ host.innerHTML=`<div class="wait">Waiting for<br>NZXT CAM data…</div>`; return; }
+
+  const keys=s.metrics.filter(k=>M[k]);
+  const per=Math.max(1,+s.perPage||4);
+  const pages=Math.max(1,Math.ceil(keys.length/per));
+  let pi=0;
+  if(pages>1&&+s.rotate>0) pi=Math.floor(Date.now()/(s.rotate*1000))%pages;
+  const items=keys.slice(pi*per,pi*per+per);
+
+  // safe area: a circle clips the corners, so pull content inward
+  const pad=circle?14:5, padBottom=pad+(pages>1?(circle?2:4):0);
+  let html="";
+  if(s.layout==="list"){
+    html=items.map(k=>{
+      const m=M[k],v=m.val(data),[n,un]=fmt(m,v,s),col=colorFor(m,v,s),p=prog(m,v,data);
+      return `<div class="row"><div class="rl">${m.label}</div><div class="rv" style="color:${col}">${n}<small>${un}</small></div><div class="bar"><i style="width:${(p*100).toFixed(0)}%;background:${col}"></i></div></div>`;
+    }).join("");
+    html=`<div class="page list" style="inset:${pad}% ${circle?17:7}% ${padBottom}% ${circle?17:7}%">${html}</div>`;
+  }else{
+    const cols=per===1?1:(per<=4?2:3), rows=Math.ceil(Math.min(items.length,per)/cols);
+    html=items.map(k=>{
+      const m=M[k],v=m.val(data),[n,un]=fmt(m,v,s);
+      return `<div class="cell" style="width:${100/cols}%;height:${100/Math.max(rows,1)}%">${gaugeSVG(m.label,n,un,colorFor(m,v,s),prog(m,v,data))}</div>`;
+    }).join("");
+    const gpad=circle?10:3;
+    html=`<div class="page" style="inset:${gpad}% ${gpad}% ${gpad+(pages>1?(circle?3:4):0)}% ${gpad}%">${html}</div>`;
+  }
+  if(pages>1){
+    html+=`<div class="dots" style="bottom:${circle?7:3}%">${Array.from({length:pages},(_,i)=>`<b class="${i===pi?"on":""}"></b>`).join("")}</div>`;
+  }
+  const key=pi+"|"+keys.join()+s.layout+per;
+  host.innerHTML=html;
+  if(key!==lastKey){ lastKey=key; const pg=host.querySelector(".page"); if(pg){pg.classList.add("fade");} }
+}
+
+/* ---------- data: real from CAM, or fake for previewing ---------- */
+let camData=null, camSeen=0;
+window.nzxt=window.nzxt||{}; window.nzxt.v1=window.nzxt.v1||{};
+window.nzxt.v1.onMonitoringDataUpdate=function(d){ camData=d; camSeen=Date.now(); tick(); };
+
+let t0=Date.now();
+function demoData(){
+  const t=(Date.now()-t0)/1000, w=(a,b,sp,ph)=>a+(b-a)*(0.5+0.5*Math.sin(t*sp+ph));
+  return {
+    cpus:[{name:"Demo CPU",load:w(.08,.9,.15,0),temperature:w(38,82,.12,1),frequency:w(3500,5200,.2,2),maxFrequency:5500,power:w(25,140,.17,3),tdp:125}],
+    gpus:[{name:"Demo GPU",load:w(.05,.99,.1,4),temperature:w(35,78,.09,5),frequency:w(300,2600,.13,6),maxFrequency:2800,power:w(20,300,.11,7),fanSpeed:w(0,2400,.1,8),maxFanSpeed:3500}],
+    ram:{totalSize:32768,inUse:w(9000,22000,.05,9),modules:[]},
+    kraken:{liquidTemperature:w(28,41,.07,10)}
+  };
+}
+function currentData(){
+  if(!forceDemo&&camData&&Date.now()-camSeen<5000) return camData;
+  if(isKraken&&!forceDemo) return null;
+  return demoData();
+}
+const usingCam=()=>!forceDemo&&camData&&Date.now()-camSeen<5000;
+
+/* ---------- Kraken screen ---------- */
+const app=document.getElementById("app");
+let stage, settings=loadSettings();
+
+function dims(){
+  const v=(window.nzxt&&window.nzxt.v1)||{};
+  return {w:v.width||innerWidth, h:v.height||innerHeight, shape:v.shape||"circle"};
+}
+function tickKraken(){
+  settings=loadSettings();          // picks up changes made in the settings screen
+  const d=dims();
+  document.body.style.background=settings.bg;
+  render(stage,d.w,d.h,d.shape,settings,currentData());
+}
+
+/* ---------- Settings screen ---------- */
+let prevHost, statusEl;
+function buildConfig(){
+  const s=settings;
+  app.innerHTML=`<div id="cfg">
+    <h1>Kraken display <span id="status" class="badge"></span></h1>
+    <p class="lead">Changes save automatically and show on your Kraken within a second or two. The preview below uses fake numbers until CAM is feeding real ones.</p>
+    <div id="previewWrap"><div id="prev"></div></div>
+
+    <div class="opt"><label class="t">Layout</label><div class="d">Gauges: round dials, easy to read at a glance. List: rows with a bar, fits more detail.</div>
+      <select id="o_layout"><option value="gauges">Gauges</option><option value="list">List</option></select></div>
+
+    <div class="opt"><label class="t">Items per screen</label><div class="d">How many readings show at once. If you pick more readings than this, the screen flips between pages.</div>
+      <select id="o_per">${[1,2,3,4,6].map(n=>`<option>${n}</option>`).join("")}</select></div>
+
+    <div class="opt"><label class="t">Seconds per page</label><div class="d">How long each page stays up before flipping to the next. 0 = never flip (only the first page shows).</div>
+      <input type="number" id="o_rot" min="0" max="120"></div>
+
+    <div class="opt"><label class="t">Temperature unit</label><div class="d">Show temperatures in Celsius or Fahrenheit.</div>
+      <select id="o_unit"><option value="C">Celsius (°C)</option><option value="F">Fahrenheit (°F)</option></select></div>
+
+    <div class="opt"><label class="t">Colors</label><div class="d">Accent is the color of gauges and bars. Background is behind everything (black looks best on the LCD).</div>
+      <div class="inl"><div>Accent <input type="color" id="o_accent"></div><div>Background <input type="color" id="o_bg"></div></div></div>
+
+    <div class="opt"><label class="t">Turns red at (°C)</label><div class="d">A temperature gauge goes amber a little before this number and red once it reaches it. Always entered in °C.</div>
+      <div class="inl"><div>CPU <input type="number" id="o_hotCpu" min="40" max="110"></div><div>GPU <input type="number" id="o_hotGpu" min="40" max="110"></div><div>Liquid <input type="number" id="o_hotLiquid" min="25" max="70"></div></div></div>
+
+    <div class="opt"><label class="t">Readings to show</label><div class="d">Tick what you want, use the arrows to set the order.</div><div id="mlist"></div></div>
+
+    <button class="reset" id="reset">Reset everything to defaults</button>
+  </div>`;
+  prevHost=document.getElementById("prev"); statusEl=document.getElementById("status");
+  const set=(id,val)=>document.getElementById(id).value=val;
+  set("o_layout",s.layout); set("o_per",s.perPage); set("o_rot",s.rotate); set("o_unit",s.unit);
+  set("o_accent",s.accent); set("o_bg",s.bg); set("o_hotCpu",s.hotCpu); set("o_hotGpu",s.hotGpu); set("o_hotLiquid",s.hotLiquid);
+  const bind=(id,key,conv)=>document.getElementById(id).addEventListener("input",e=>{settings[key]=conv?conv(e.target.value):e.target.value;saveSettings(settings);tick();});
+  bind("o_layout","layout"); bind("o_per","perPage",Number); bind("o_rot","rotate",Number); bind("o_unit","unit");
+  bind("o_accent","accent"); bind("o_bg","bg"); bind("o_hotCpu","hotCpu",Number); bind("o_hotGpu","hotGpu",Number); bind("o_hotLiquid","hotLiquid",Number);
+  document.getElementById("reset").onclick=()=>{settings=Object.assign({},DEF);saveSettings(settings);buildConfig();tick();};
+  buildMList();
+}
+function buildMList(){
+  const sel=settings.metrics.filter(k=>M[k]);
+  const rest=ORDER.filter(k=>!sel.includes(k));
+  const all=[...sel,...rest];
+  document.getElementById("mlist").innerHTML=all.map(k=>`<div class="mrow" data-k="${k}">
+    <input type="checkbox" ${sel.includes(k)?"checked":""}>
+    <div class="n"><b>${M[k].name}</b><span>${M[k].desc}</span></div>
+    <button data-d="-1" title="Move up">↑</button><button data-d="1" title="Move down">↓</button></div>`).join("");
+  document.querySelectorAll("#mlist .mrow").forEach(row=>{
+    const k=row.dataset.k;
+    row.querySelector("input").onchange=e=>{
+      settings.metrics=e.target.checked?[...settings.metrics.filter(x=>x!==k),k]:settings.metrics.filter(x=>x!==k);
+      saveSettings(settings);buildMList();tick();};
+    row.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+      const i=settings.metrics.indexOf(k); if(i<0) return;
+      const j=i+Number(b.dataset.d); if(j<0||j>=settings.metrics.length) return;
+      const a=settings.metrics.slice(); [a[i],a[j]]=[a[j],a[i]]; settings.metrics=a;
+      saveSettings(settings);buildMList();tick();});
+  });
+}
+function tickConfig(){
+  const v=(window.nzxt&&window.nzxt.v1)||{};
+  const size=Math.min(300,innerWidth-28);
+  render(prevHost,size,size,v.shape||"circle",settings,currentData());
+  const live=usingCam();
+  statusEl.textContent=live?"live from CAM":"preview data";
+  statusEl.className="badge"+(live?"":" demo");
+}
+
+/* ---------- start ---------- */
+function tick(){ isKraken?tickKraken():tickConfig(); }
+if(isKraken){ stage=document.createElement("div"); app.appendChild(stage); }
+else buildConfig();
+tick();
+setInterval(tick,1000);
+})();
+</script>
+</body>
+</html>
