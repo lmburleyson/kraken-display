@@ -89,6 +89,7 @@ const M={
   cpuLoad: {label:"CPU LOAD", name:"CPU usage",            desc:"How busy the CPU is, 0 to 100%.", kind:"pct",lo:0,hi:100,val:d=>cpu(d).load==null?undefined:cpu(d).load*100},
   cpuClock:{label:"CPU CLOCK",name:"CPU speed",            desc:"Current CPU clock speed in GHz.", kind:"ghz",lo:0,hi:d=>cpu(d).maxFrequency||6000,val:d=>cpu(d).frequency},
   cpuPower:{label:"CPU POWER",name:"CPU power draw",       desc:"Watts the CPU is pulling.", kind:"w",lo:0,hi:d=>cpu(d).tdp?cpu(d).tdp*2:250,val:d=>cpu(d).power},
+  cpuFan:  {label:"CPU FAN",  name:"CPU fan speed",        desc:"Fan speed CAM reports for the CPU fan header, in RPM. If your radiator fans plug into that header, this is your AIO fan speed. Shows -- if CAM has no reading.", kind:"rpm",lo:0,hi:d=>cpu(d).maxFanSpeed||2500,val:d=>cpu(d).fanSpeed},
   gpuTemp: {label:"GPU TEMP", name:"GPU temperature",      desc:"Graphics card temperature.", kind:"temp",hot:"hotGpu",lo:20,hi:100,val:d=>gpu(d).temperature},
   gpuLoad: {label:"GPU LOAD", name:"GPU usage",            desc:"How busy the graphics card is, 0 to 100%.", kind:"pct",lo:0,hi:100,val:d=>gpu(d).load==null?undefined:gpu(d).load*100},
   gpuClock:{label:"GPU CLOCK",name:"GPU speed",            desc:"Current graphics card clock speed in GHz.", kind:"ghz",lo:0,hi:d=>gpu(d).maxFrequency||3000,val:d=>gpu(d).frequency},
@@ -178,7 +179,7 @@ let t0=Date.now();
 function demoData(){
   const t=(Date.now()-t0)/1000, w=(a,b,sp,ph)=>a+(b-a)*(0.5+0.5*Math.sin(t*sp+ph));
   return {
-    cpus:[{name:"Demo CPU",load:w(.08,.9,.15,0),temperature:w(38,82,.12,1),frequency:w(3500,5200,.2,2),maxFrequency:5500,power:w(25,140,.17,3),tdp:125}],
+    cpus:[{name:"Demo CPU",fanSpeed:w(600,1800,.1,11),maxFanSpeed:2200,load:w(.08,.9,.15,0),temperature:w(38,82,.12,1),frequency:w(3500,5200,.2,2),maxFrequency:5500,power:w(25,140,.17,3),tdp:125}],
     gpus:[{name:"Demo GPU",load:w(.05,.99,.1,4),temperature:w(35,78,.09,5),frequency:w(300,2600,.13,6),maxFrequency:2800,power:w(20,300,.11,7),fanSpeed:w(0,2400,.1,8),maxFanSpeed:3500}],
     ram:{totalSize:32768,inUse:w(9000,22000,.05,9),modules:[]},
     kraken:{liquidTemperature:w(28,41,.07,10)}
