@@ -17,14 +17,14 @@
   @keyframes fade{from{opacity:0}to{opacity:1}}
   .cell{display:flex;align-items:center;justify-content:center}
   .cell svg{width:100%;height:100%}
-  .gv{font-size:23px;font-weight:700;fill:#fff;text-anchor:middle}
-  .gu{font-size:8px;fill:#9aa7b5;text-anchor:middle}
-  .gl{font-size:8.5px;font-weight:600;letter-spacing:.8px;fill:#c3cdd8;text-anchor:middle}
+  .gv{font-weight:700;fill:#fff;text-anchor:middle}
+  .gu{font-weight:600;fill:#b4c0cc;text-anchor:middle}
+  .gl{font-weight:700;letter-spacing:.4px;fill:#e1e8ef;text-anchor:middle}
   .list{flex-direction:column;flex-wrap:nowrap;justify-content:space-evenly}
   .row{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:0 calc(var(--u)*2)}
-  .rl{font-size:calc(var(--u)*4.2);font-weight:600;letter-spacing:.08em;color:#c3cdd8}
-  .rv{font-size:calc(var(--u)*7);font-weight:700;color:#fff}
-  .rv small{font-size:calc(var(--u)*3.6);font-weight:500;color:#9aa7b5;margin-left:.2em}
+  .rl{font-size:calc(var(--u)*4.2*var(--ts,1));font-weight:700;letter-spacing:.06em;color:#e1e8ef}
+  .rv{font-size:calc(var(--u)*7*var(--ts,1));font-weight:700;color:#fff}
+  .rv small{font-size:calc(var(--u)*3.6*var(--ts,1));font-weight:500;color:#9aa7b5;margin-left:.2em}
   .bar{grid-column:1/3;height:calc(var(--u)*1.8);background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;margin-top:calc(var(--u)*.8)}
   .bar i{display:block;height:100%;border-radius:99px;transition:width .8s}
   .dots{position:absolute;left:0;right:0;display:flex;justify-content:center;gap:calc(var(--u)*1.6)}
@@ -70,7 +70,7 @@ if(isKraken) document.body.classList.add("kraken");
 /* ---------- settings ---------- */
 const DEF={
   metrics:["cpuTemp","gpuTemp","liquid","cpuLoad","gpuLoad","ramPct"],
-  layout:"gauges", perPage:4, rotate:6, unit:"C",
+  layout:"gauges", textSize:"large", perPage:4, rotate:6, unit:"C",
   accent:"#3ddcff", bg:"#000000",
   hotCpu:85, hotGpu:83, hotLiquid:45
 };
@@ -83,6 +83,7 @@ function saveSettings(s){ try{ localStorage.setItem(KEY,JSON.stringify(s)); }cat
 /* ---------- metric definitions ---------- */
 const cpu=d=>(d&&d.cpus&&d.cpus[0])||{};
 const gpu=d=>(d&&d.gpus&&d.gpus[0])||{};
+const TS={normal:.8,large:1,xl:1.12};
 const M={
   liquid:  {label:"LIQUID",   name:"Liquid temperature",   desc:"Coolant temperature inside the Kraken. Best single number for how well the cooler is doing.", kind:"temp",hot:"hotLiquid",lo:20,hi:60, val:d=>d.kraken&&d.kraken.liquidTemperature},
   cpuTemp: {label:"CPU TEMP", name:"CPU temperature",      desc:"CPU package temperature.", kind:"temp",hot:"hotCpu",lo:20,hi:100,val:d=>cpu(d).temperature},
@@ -124,17 +125,17 @@ function prog(m,v,d){
 }
 
 /* ---------- drawing ---------- */
-function gaugeSVG(label,num,unit,col,p){
-  const C=2*Math.PI*40,L=C*.75;
-  const arc=p>0?`<circle cx="50" cy="50" r="40" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(L*p).toFixed(1)} ${C.toFixed(1)}" transform="rotate(135 50 50)" style="transition:stroke-dasharray .8s"/>`:"";
-  return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${L.toFixed(1)} ${C.toFixed(1)}" transform="rotate(135 50 50)"/>${arc}<text class="gv" x="50" y="53">${num}</text><text class="gu" x="50" y="65">${unit}</text><text class="gl" x="50" y="93">${label}</text></svg>`;
+function gaugeSVG(label,num,unit,col,p,k){
+  const C=2*Math.PI*42,L=C*.75;
+  const arc=p>0?`<circle cx="50" cy="50" r="42" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(L*p).toFixed(1)} ${C.toFixed(1)}" transform="rotate(135 50 50)" style="transition:stroke-dasharray .8s"/>`:"";
+  return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${L.toFixed(1)} ${C.toFixed(1)}" transform="rotate(135 50 50)"/>${arc}<text class="gv" x="50" y="${50+4*k}" style="font-size:${(30*k*(String(num).length>=4?.78:1)).toFixed(1)}px">${num}</text><text class="gu" x="50" y="${50+4*k+11*k}" style="font-size:${(11*k).toFixed(1)}px">${unit}</text><text class="gl" x="50" y="97" style="font-size:${(13*k).toFixed(1)}px">${label}</text></svg>`;
 }
 let lastKey="";
 function render(host,w,h,shape,s,data){
   const circle=shape==="circle";
   const u=Math.min(w,h)/100;
   host.className="stage"+(circle?" circle":"");
-  host.style.cssText=`width:${w}px;height:${h}px;--u:${u}px;--accent:${s.accent};background:${s.bg}`;
+  host.style.cssText=`width:${w}px;height:${h}px;--u:${u}px;--accent:${s.accent};--ts:${TS[s.textSize]||1};background:${s.bg}`;
   if(!data){ host.innerHTML=`<div class="wait">Waiting for<br>NZXT CAM data…</div>`; return; }
 
   const keys=s.metrics.filter(k=>M[k]);
@@ -157,9 +158,9 @@ function render(host,w,h,shape,s,data){
     const cols=per===1?1:(per<=4?2:3), rows=Math.ceil(Math.min(items.length,per)/cols);
     html=items.map(k=>{
       const m=M[k],v=m.val(data),[n,un]=fmt(m,v,s);
-      return `<div class="cell" style="width:${100/cols}%;height:${100/Math.max(rows,1)}%">${gaugeSVG(m.label,n,un,colorFor(m,v,s),prog(m,v,data))}</div>`;
+      return `<div class="cell" style="width:${100/cols}%;height:${100/Math.max(rows,1)}%">${gaugeSVG(m.label,n,un,colorFor(m,v,s),prog(m,v,data),TS[s.textSize]||1)}</div>`;
     }).join("");
-    const gpad=circle?10:3;
+    const gpad=circle?13:2;
     html=`<div class="page" style="inset:${gpad}% ${gpad}% ${gpad+(pages>1?(circle?3:4):0)}% ${gpad}%">${html}</div>`;
   }
   if(pages>1){
@@ -219,6 +220,9 @@ function buildConfig(){
     <div class="opt"><label class="t">Layout</label><div class="d">Gauges: round dials, easy to read at a glance. List: rows with a bar, fits more detail.</div>
       <select id="o_layout"><option value="gauges">Gauges</option><option value="list">List</option></select></div>
 
+    <div class="opt"><label class="t">Text size</label><div class="d">Size of the numbers and names. Go bigger if it's hard to read on the Kraken. Very large works best with 4 or fewer items per screen.</div>
+      <select id="o_ts"><option value="normal">Normal</option><option value="large">Large</option><option value="xl">Very large</option></select></div>
+
     <div class="opt"><label class="t">Items per screen</label><div class="d">How many readings show at once. If you pick more readings than this, the screen flips between pages.</div>
       <select id="o_per">${[1,2,3,4,6].map(n=>`<option>${n}</option>`).join("")}</select></div>
 
@@ -240,10 +244,10 @@ function buildConfig(){
   </div>`;
   prevHost=document.getElementById("prev"); statusEl=document.getElementById("status");
   const set=(id,val)=>document.getElementById(id).value=val;
-  set("o_layout",s.layout); set("o_per",s.perPage); set("o_rot",s.rotate); set("o_unit",s.unit);
+  set("o_layout",s.layout); set("o_ts",s.textSize); set("o_per",s.perPage); set("o_rot",s.rotate); set("o_unit",s.unit);
   set("o_accent",s.accent); set("o_bg",s.bg); set("o_hotCpu",s.hotCpu); set("o_hotGpu",s.hotGpu); set("o_hotLiquid",s.hotLiquid);
   const bind=(id,key,conv)=>document.getElementById(id).addEventListener("input",e=>{settings[key]=conv?conv(e.target.value):e.target.value;saveSettings(settings);tick();});
-  bind("o_layout","layout"); bind("o_per","perPage",Number); bind("o_rot","rotate",Number); bind("o_unit","unit");
+  bind("o_layout","layout"); bind("o_ts","textSize"); bind("o_per","perPage",Number); bind("o_rot","rotate",Number); bind("o_unit","unit");
   bind("o_accent","accent"); bind("o_bg","bg"); bind("o_hotCpu","hotCpu",Number); bind("o_hotGpu","hotGpu",Number); bind("o_hotLiquid","hotLiquid",Number);
   document.getElementById("reset").onclick=()=>{settings=Object.assign({},DEF);saveSettings(settings);buildConfig();tick();};
   buildMList();
