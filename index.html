@@ -174,7 +174,27 @@ function render(host,w,h,shape,s,data){
 /* ---------- data: real from CAM, or fake for previewing ---------- */
 let camData=null, camSeen=0;
 window.nzxt=window.nzxt||{}; window.nzxt.v1=window.nzxt.v1||{};
-window.nzxt.v1.onMonitoringDataUpdate=function(d){ camData=d; camSeen=Date.now(); tick(); };
+/* Optional: pass CPU + liquid temperature to the PC helper on this same PC (127.0.0.1 only).
+   Only runs on the real Kraken screen. Fire-and-forget: never shown, never blocks, one request at a time. */
+const HELPER_URL="http://127.0.0.1:8765/kraken";
+let hBusy=false, hLast=0, hFails=0;
+function sendToHelper(d){
+  if(!isKraken||forceDemo||hBusy||!d) return;
+  const now=Date.now();
+  if(now-hLast<(hFails?10000:2000)) return;   // every 2 s; slow to every 10 s while helper is closed
+  const c=d.cpus&&d.cpus[0], cpu=c&&c.temperature, liq=d.kraken&&d.kraken.liquidTemperature;
+  const ok=x=>typeof x==="number"&&isFinite(x);
+  if(!ok(cpu)&&!ok(liq)) return;
+  hLast=now; hBusy=true;
+  try{
+    const ac=new AbortController(), to=setTimeout(()=>ac.abort(),1500);
+    fetch(HELPER_URL,{method:"POST",mode:"no-cors",keepalive:false,cache:"no-store",signal:ac.signal,
+      headers:{"Content-Type":"text/plain"},
+      body:JSON.stringify({cpu:ok(cpu)?cpu:null,liquid:ok(liq)?liq:null})})
+      .then(()=>{hFails=0;}).catch(()=>{hFails=1;}).finally(()=>{clearTimeout(to);hBusy=false;});
+  }catch(e){ hFails=1; hBusy=false; }
+}
+window.nzxt.v1.onMonitoringDataUpdate=function(d){ camData=d; camSeen=Date.now(); tick(); sendToHelper(d); };
 
 let t0=Date.now();
 function demoData(){
